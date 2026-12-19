@@ -25,7 +25,12 @@ from ape_etherscan.types import (
     EtherscanResponse,
     SourceCodeResponse,
 )
-from ape_etherscan.utils import ETHERSCAN_API_KEY_NAME
+from ape_etherscan.utils import (
+    ETHERSCAN_API_KEY_NAME,
+    ROUTESCAN_API_HOST,
+    SNOWTRACE_API_KEY_NAME,
+    SNOWTRACE_CHAINS,
+)
 
 if TYPE_CHECKING:
     from ape.api import PluginConfig
@@ -49,6 +54,17 @@ def get_supported_chains():
     return data.get("result", [])
 
 
+def _get_chain_data(ecosystem_name: str, chain_id: int | str) -> dict:
+    if chain := SNOWTRACE_CHAINS.get(int(chain_id)):
+        return chain
+
+    for chain in get_supported_chains():
+        if chain["chainid"] == f"{chain_id}":
+            return chain
+
+    raise UnsupportedEcosystemError(ecosystem_name)
+
+
 def get_etherscan_uri(
     etherscan_config: "EtherscanConfig",
     ecosystem_name: str,
@@ -57,18 +73,10 @@ def get_etherscan_uri(
 ) -> str:
     # Look for explicitly configured Etherscan config
     network_conf = get_network_config(etherscan_config, ecosystem_name, network_name)
-    if network_conf and hasattr(network_conf, "uri"):
-        return str(network_conf.uri).rstrip("/")
+    if (uri := getattr(network_conf, "uri", None)) is not None:
+        return str(uri).rstrip("/")
 
-    chains = get_supported_chains()
-    for chain in chains:
-        if chain["chainid"] != f"{chain_id}":
-            continue
-
-        # Found.
-        return chain["blockexplorer"].rstrip("/")
-
-    raise UnsupportedEcosystemError(ecosystem_name)
+    return _get_chain_data(ecosystem_name, chain_id)["blockexplorer"].rstrip("/")
 
 
 def get_etherscan_api_uri(
@@ -79,18 +87,10 @@ def get_etherscan_api_uri(
 ) -> str:
     # Look for explicitly configured Etherscan config
     network_conf = get_network_config(etherscan_config, ecosystem_name, network_name)
-    if network_conf and hasattr(network_conf, "api_uri"):
-        return str(network_conf.api_uri).rstrip("/")
+    if (api_uri := getattr(network_conf, "api_uri", None)) is not None:
+        return str(api_uri).rstrip("/")
 
-    chains = get_supported_chains()
-    for chain in chains:
-        if chain["chainid"] != f"{chain_id}":
-            continue
-
-        # Found.
-        return chain["apiurl"].rstrip("/")
-
-    raise UnsupportedEcosystemError(ecosystem_name)
+    return _get_chain_data(ecosystem_name, chain_id)["apiurl"].rstrip("/")
 
 
 class _APIClient(ManagerAccessMixin):
@@ -202,7 +202,9 @@ class _APIClient(ManagerAccessMixin):
         raise ValueError("No response.")
 
     def __authorize(self, params_or_data: dict | None = None) -> dict | None:
-        api_key = os.environ.get(ETHERSCAN_API_KEY_NAME)
+        # Never forward the Etherscan key to Routescan: it is a different service.
+        is_routescan = URL(self.base_uri).host == ROUTESCAN_API_HOST
+        api_key = os.environ.get(SNOWTRACE_API_KEY_NAME if is_routescan else ETHERSCAN_API_KEY_NAME)
         if api_key and (not params_or_data or "apikey" not in params_or_data):
             params_or_data = params_or_data or {}
             api_key = random.choice(api_key.split(","))

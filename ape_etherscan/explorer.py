@@ -17,6 +17,7 @@ from ape_etherscan.client import (
 )
 from ape_etherscan.exceptions import ContractNotVerifiedError
 from ape_etherscan.types import EtherscanInstance
+from ape_etherscan.utils import SNOWTRACE_CHAINS
 from ape_etherscan.verify import SourceVerifier
 
 if TYPE_CHECKING:
@@ -69,6 +70,9 @@ class Etherscan(ExplorerAPI):
 
     @classmethod
     def supports_chain(cls, chain_id: int) -> bool:
+        if chain_id in SNOWTRACE_CHAINS:
+            return True
+
         chain_data = cls.get_supported_chains()
         chain_ids = [int(c["chainid"]) for c in chain_data if "chainid" in c]
         return chain_id in chain_ids

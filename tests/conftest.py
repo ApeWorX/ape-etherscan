@@ -18,6 +18,7 @@ from requests import Response
 
 from ape_etherscan.client import _APIClient
 from ape_etherscan.types import EtherscanResponse
+from ape_etherscan.utils import SNOWTRACE_CHAINS
 from ape_etherscan.verify import LicenseType
 
 if TYPE_CHECKING:
@@ -215,7 +216,10 @@ class MockEtherscanBackend:
         self.contract_address_map = contract_address_map
 
     def set_network(self, chain_id: int):
-        self.expected_base_uri = f"https://api.etherscan.io/v2/api?chainid={chain_id}"
+        if chain := SNOWTRACE_CHAINS.get(int(chain_id)):
+            self.expected_base_uri = chain["apiurl"]
+        else:
+            self.expected_base_uri = f"https://api.etherscan.io/v2/api?chainid={chain_id}"
 
     def add_handler(
         self,

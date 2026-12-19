@@ -1,4 +1,20 @@
 ETHERSCAN_API_KEY_NAME = "ETHERSCAN_API_KEY"
+SNOWTRACE_API_KEY_NAME = "SNOWTRACE_API_KEY"
+ROUTESCAN_API_HOST = "api.routescan.io"
+
+# Etherscan's v2 API requires a paid plan for Avalanche C-Chain and does not list Fuji at all,
+# so these chains use Snowtrace's free, keyless Etherscan-compatible API (powered by Routescan).
+SNOWTRACE_CHAINS = {
+    43114: {
+        "blockexplorer": "https://snowtrace.io",
+        "apiurl": f"https://{ROUTESCAN_API_HOST}/v2/network/mainnet/evm/43114/etherscan/api",
+    },
+    43113: {
+        "blockexplorer": "https://testnet.snowtrace.io",
+        "apiurl": f"https://{ROUTESCAN_API_HOST}/v2/network/testnet/evm/43113/etherscan/api",
+    },
+}
+
 # TODO: (deprecated) Remove in 0.9 - Only 1 key required for v2.
 API_KEY_ENV_KEY_MAP = {
     "arbitrum": "ARBISCAN_API_KEY",
