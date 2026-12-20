@@ -89,8 +89,14 @@ class EtherscanResponse:
             raise EtherscanResponseError(self.response, "Resource not found") from err
 
         message = response_data.get("message", "")
-        is_error = response_data.get("isError", 0) or message == "NOTOK"
-        if is_error is True and self.raise_on_exceptions:
+        raw_is_error = response_data.get("isError", 0)
+        if isinstance(raw_is_error, str):
+            has_is_error = raw_is_error.strip().lower() in ("1", "true")
+        else:
+            has_is_error = bool(raw_is_error)
+
+        is_error = has_is_error or message == "NOTOK"
+        if is_error and self.raise_on_exceptions:
             raise get_request_error(self.response, self.ecosystem)
 
         result = response_data.get("result", message)
