@@ -3,7 +3,15 @@ import json
 import pytest
 from ape.utils import ManagerAccessMixin
 
-from ape_etherscan.client import AccountClient, ContractClient
+from ape_etherscan.client import (
+    AccountClient,
+    ContractClient,
+    get_etherscan_api_uri,
+    get_etherscan_uri,
+)
+from ape_etherscan.config import EtherscanConfig
+from ape_etherscan.exceptions import UnsupportedEcosystemError
+from ape_etherscan.explorer import Etherscan
 from ape_etherscan.types import EtherscanInstance
 from ape_etherscan.verify import extract_constructor_arguments_from_creation
 
@@ -127,3 +135,96 @@ def test_extract_constructor_arguments_from_creation():
     assert extract_constructor_arguments_from_creation(creation, creation) == ""
     # Not a prefix (e.g. unlinked library placeholders) => None to allow fallback.
     assert extract_constructor_arguments_from_creation("0xabcd", "0xffff") is None
+
+
+AVALANCHE_MAINNET_API_URI = "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api"
+AVALANCHE_FUJI_API_URI = "https://api.routescan.io/v2/network/testnet/evm/43113/etherscan/api"
+
+
+@pytest.fixture
+def no_chainlist(mocker):
+    # Avalanche must resolve without Etherscan's chainlist, which lacks Fuji
+    # and marks the C-Chain as paid-only.
+    return mocker.patch(
+        "ape_etherscan.client.get_supported_chains",
+        side_effect=AssertionError("Etherscan chainlist should not be used."),
+    )
+
+
+@pytest.mark.parametrize(
+    ("network_name", "chain_id", "expected_uri", "expected_api_uri"),
+    [
+        ("mainnet", 43114, "https://snowtrace.io", AVALANCHE_MAINNET_API_URI),
+        ("fuji", 43113, "https://testnet.snowtrace.io", AVALANCHE_FUJI_API_URI),
+    ],
+)
+def test_avalanche_default_uris(
+    no_chainlist, network_name, chain_id, expected_uri, expected_api_uri
+):
+    config = EtherscanConfig()
+    assert Etherscan.supports_chain(chain_id)
+    assert get_etherscan_uri(config, "avalanche", network_name, chain_id) == expected_uri
+    assert get_etherscan_api_uri(config, "avalanche", network_name, chain_id) == expected_api_uri
+
+
+def test_avalanche_config_override(no_chainlist):
+    uri = "https://custom.explorer.example.com"
+    api_uri = "https://api.etherscan.io/v2/api?chainid=43113"
+    config = EtherscanConfig.model_validate(
+        {"avalanche": {"fuji": {"uri": uri, "api_uri": api_uri}}}
+    )
+    assert get_etherscan_uri(config, "avalanche", "fuji", 43113) == uri
+    assert get_etherscan_api_uri(config, "avalanche", "fuji", 43113) == api_uri
+
+
+def test_avalanche_partial_config_override(no_chainlist):
+    api_uri = "https://api.etherscan.io/v2/api?chainid=43114"
+    config = EtherscanConfig.model_validate({"avalanche": {"mainnet": {"api_uri": api_uri}}})
+    assert get_etherscan_uri(config, "avalanche", "mainnet", 43114) == "https://snowtrace.io"
+    assert get_etherscan_api_uri(config, "avalanche", "mainnet", 43114) == api_uri
+
+
+def test_non_numeric_chain_id_is_unsupported(mocker):
+    mocker.patch("ape_etherscan.client.get_supported_chains", return_value=[])
+    config = EtherscanConfig()
+    with pytest.raises(UnsupportedEcosystemError):
+        get_etherscan_uri(config, "avalanche", "mainnet", "not-a-number")
+    with pytest.raises(UnsupportedEcosystemError):
+        get_etherscan_api_uri(config, "avalanche", "mainnet", "not-a-number")
+
+
+@pytest.mark.parametrize(
+    ("api_uri", "env", "expected_key"),
+    [
+        (
+            AVALANCHE_MAINNET_API_URI,
+            {"SNOWTRACE_API_KEY": "snowtrace-key", "ETHERSCAN_API_KEY": "etherscan-key"},
+            "snowtrace-key",
+        ),
+        (AVALANCHE_FUJI_API_URI, {"ETHERSCAN_API_KEY": "etherscan-key"}, None),
+        (
+            "https://api.etherscan.io/v2/api?chainid=43114",
+            {"SNOWTRACE_API_KEY": "snowtrace-key", "ETHERSCAN_API_KEY": "etherscan-key"},
+            "etherscan-key",
+        ),
+    ],
+)
+def test_api_key_selection(mocker, monkeypatch, api_uri, env, expected_key):
+    for name in ("SNOWTRACE_API_KEY", "ETHERSCAN_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    instance = EtherscanInstance(
+        ecosystem_name="avalanche",
+        network_name="mainnet",
+        uri="https://snowtrace.io",
+        api_uri=api_uri,
+    )
+    client = ContractClient(instance, "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7")
+    client.session = mocker.MagicMock()
+    client.session.request.return_value.json.return_value = {"result": []}
+    client.get_source_code()
+
+    params = client.session.request.call_args.kwargs["params"]
+    assert params.get("apikey") == expected_key

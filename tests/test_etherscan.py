@@ -9,6 +9,7 @@ from ape_etherscan.exceptions import (
     EtherscanTooManyRequestsError,
     IncompatibleCompilerSettingsError,
 )
+from ape_etherscan.utils import SNOWTRACE_CHAINS
 from ape_etherscan.verify import SourceVerifier, VerificationApproach
 
 from ._utils import chain_ids
@@ -27,7 +28,10 @@ PUBLISH_GUID = "123"
 
 base_url_test = pytest.mark.parametrize(
     ("chain_id", "url"),
-    [(c["chainid"], c["blockexplorer"].rstrip("/")) for c in get_supported_chains()],
+    [
+        (c["chainid"], SNOWTRACE_CHAINS.get(int(c["chainid"]), c)["blockexplorer"].rstrip("/"))
+        for c in get_supported_chains()
+    ],
 )
 
 
