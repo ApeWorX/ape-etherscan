@@ -10,6 +10,7 @@ from ape_etherscan.client import (
     get_etherscan_uri,
 )
 from ape_etherscan.config import EtherscanConfig
+from ape_etherscan.exceptions import UnsupportedEcosystemError
 from ape_etherscan.explorer import Etherscan
 from ape_etherscan.types import EtherscanInstance
 from ape_etherscan.verify import extract_constructor_arguments_from_creation
@@ -181,6 +182,15 @@ def test_avalanche_partial_config_override(no_chainlist):
     config = EtherscanConfig.model_validate({"avalanche": {"mainnet": {"api_uri": api_uri}}})
     assert get_etherscan_uri(config, "avalanche", "mainnet", 43114) == "https://snowtrace.io"
     assert get_etherscan_api_uri(config, "avalanche", "mainnet", 43114) == api_uri
+
+
+def test_non_numeric_chain_id_is_unsupported(mocker):
+    mocker.patch("ape_etherscan.client.get_supported_chains", return_value=[])
+    config = EtherscanConfig()
+    with pytest.raises(UnsupportedEcosystemError):
+        get_etherscan_uri(config, "avalanche", "mainnet", "not-a-number")
+    with pytest.raises(UnsupportedEcosystemError):
+        get_etherscan_api_uri(config, "avalanche", "mainnet", "not-a-number")
 
 
 @pytest.mark.parametrize(

@@ -55,11 +55,12 @@ def get_supported_chains():
 
 
 def _get_chain_data(ecosystem_name: str, chain_id: int | str) -> dict:
-    if chain := SNOWTRACE_CHAINS.get(int(chain_id)):
+    chain_id = f"{chain_id}"
+    if chain_id.isdecimal() and (chain := SNOWTRACE_CHAINS.get(int(chain_id))):
         return chain
 
     for chain in get_supported_chains():
-        if chain["chainid"] == f"{chain_id}":
+        if chain["chainid"] == chain_id:
             return chain
 
     raise UnsupportedEcosystemError(ecosystem_name)
